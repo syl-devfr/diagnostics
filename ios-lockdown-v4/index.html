@@ -1,13 +1,13 @@
 <!doctype html>
-<html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Diagnostics V4 — Délégation</title>
+<html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Diagnostics V4.1 — Délégation</title>
 <style>body{font:16px system-ui;max-width:720px;margin:auto;padding:16px;color-scheme:light dark}button,select{font:inherit;padding:12px;margin:4px}pre{white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid;padding:12px}fieldset{margin:12px 0}button{cursor:pointer}</style>
-<h1>Diagnostics V4 — Délégation</h1><p>Prototype local, comptes fictifs uniquement. Aucun serveur de validation. Les passkeys de test doivent être supprimées manuellement du gestionnaire.</p><a href="../ios-lockdown-v3/">Diagnostics V3</a>
+<h1>Diagnostics V4.1 — Délégation</h1><p>Prototype local, comptes fictifs uniquement. Aucun serveur de validation. Les passkeys de test doivent être supprimées manuellement du gestionnaire.</p><a href="../ios-lockdown-v3/">Diagnostics V3</a>
 <p>Mode déclaré : <select id="mode"><option>Lockdown activé</option><option>Lockdown désactivé</option><option>Inconnu</option></select></p>
 <fieldset><legend>Joueur</legend><select id="player"><option>A</option><option>B</option></select><button id="register">Créer passkey</button><button id="authorize">Autoriser session</button><button id="drop">Oublier clé RAM</button></fieldset>
 <fieldset><legend>Match fictif</legend><button id="declare">Déclarer un match</button><select id="match"></select><button id="validate">Valider le match sélectionné</button></fieldset>
 <fieldset><legend>Contrôles</legend><button id="verify">Vérifier toutes les preuves</button><button id="tamper">Tester une modification</button><button id="status">État du stockage</button><button id="copy">Copier rapport</button><button id="clear">Effacer données V4</button></fieldset>
 <p>Pour tester hors connexion : ouvrir cette page, couper le réseau, autoriser une session ou signer un match. Pour tester la persistance : fermer puis rouvrir en ligne. Aucun démarrage hors ligne garanti. Ne pas effacer les données du site pendant le test.</p><fieldset><legend>V4 — stockage</legend><p>Le quota est partagé par origine. Fermer les autres diagnostics avant saturation. Les données existantes ne sont jamais volontairement écrasées.</p><button id="quota">Tester saturation puis nettoyer</button><button id="cleanup">Nettoyer restes du test quota</button><p>Concurrence : même identifiant dans deux fenêtres du même stockage, lancer simultanément.</p><input id="runid" value="essai1" maxlength="32"><button id="race">Écrire 100 entrées</button><button id="racecheck">Compter les entrées</button></fieldset>
-<fieldset><legend>V4 — deux appareils / rejeu</legend><p>Exporter puis transmettre le JSON de test par un canal indépendant. Comparer l'empreinte affichée sur l'appareil source avant d'importer son identité. Aucune clé privée exportée.</p><button id="exportReg">Exporter identité sélectionnée</button><button id="importReg">Importer identité</button><button id="exportActions">Exporter actions</button><button id="importActions">Importer actions</button><button id="replay">Tester rejeu</button><button id="tamperProof">Tester preuves modifiées</button><p>Empreinte attendue de l'identité distante :</p><input id="fingerprint" size="40" autocomplete="off"><p>JSON à copier / coller :</p><textarea id="transfer" rows="6" style="width:95%" autocomplete="off"></textarea></fieldset><pre id="report" aria-live="polite"></pre>
+<fieldset><legend>V4.1 — Échange simplifié</legend><p>Un paquet contient les identités publiques, leurs empreintes et les actions. Aucun secret privé. Pour une nouvelle identité, comparez son empreinte avec celle affichée sur l'appareil source avant de confirmer.</p><button id="bundleCopy">Copier le paquet complet</button><button id="bundleShare">Partager le paquet complet</button><p><label for="bundle">Paquet à importer (coller ici)</label></p><textarea id="bundle" rows="5" style="width:95%" autocomplete="off"></textarea><button id="bundleImport">Vérifier et importer le paquet</button><pre id="bundleResult" aria-live="polite"></pre></fieldset><fieldset><legend>V4 — outils avancés / rejeu</legend><p>Exporter puis transmettre le JSON de test par un canal indépendant. Comparer l'empreinte affichée sur l'appareil source avant d'importer son identité. Aucune clé privée exportée.</p><button id="exportReg">Exporter identité sélectionnée</button><button id="importReg">Importer identité</button><button id="exportActions">Exporter actions</button><button id="importActions">Importer actions</button><button id="replay">Tester rejeu</button><button id="tamperProof">Tester preuves modifiées</button><p>Empreinte attendue de l'identité distante :</p><input id="fingerprint" size="40" autocomplete="off"><p>JSON à copier / coller :</p><textarea id="transfer" rows="6" style="width:95%" autocomplete="off"></textarea></fieldset><pre id="report" aria-live="polite"></pre>
 <script>
 'use strict';
 const $=id=>document.getElementById(id), prefix='pingdiag-v4:', enc=new TextEncoder(), alg={name:'ECDSA',namedCurve:'P-256'}, sigAlg={name:'ECDSA',hash:'SHA-256'}, sessions=new Map();
@@ -58,5 +58,44 @@ async function receive(r){check(r&&r.action&&/^[A-Za-z0-9_-]{43}$/.test(r.action
 bind('importActions',async()=>{const rs=readTransfer();check(Array.isArray(rs)&&rs.length<=500,'Liste invalide');const ordered=[...rs.filter(r=>r?.action?.kind==='declare'),...rs.filter(r=>r?.action?.kind!=='declare')];for(const r of ordered){try{log('Import '+r.action.id.slice(0,8)+' : '+await receive(r))}catch(e){log('Import refusé : '+e.message)}}});
 bind('replay',async()=>{const r=records()[0];check(r,'Créer une action avant');const n=records().length;check(await receive(r)==='doublon'&&await receive(r)==='doublon'&&records().length===n,'Rejeu non rejeté');log('Rejeu : deux soumissions identiques ignorées ; nombre actions inchangé (simulation locale, pas transaction serveur)')});
 bind('tamperProof',async()=>{const r=records()[0];check(r,'Créer une action avant');await verifyMatch(r);const cases=[['clé publique session',x=>{x.delegation.publicKey=x.delegation.publicKey.slice(0,-2)+'AA';x.delegation.session+='x'}],['challenge client',x=>{const c=JSON.parse(new TextDecoder().decode(un(x.proof.client)));c.challenge=rand();x.proof.client=b64(json(c))}],['signature WebAuthn',x=>{const s=un(x.proof.sig);s[s.length-1]^=1;x.proof.sig=b64(s)}],['signature action',x=>{const s=un(x.signature);s[0]^=1;x.signature=b64(s)}]];for(const [name,mutate] of cases){const x=JSON.parse(JSON.stringify(r));mutate(x);let rejected=false;try{await verifyMatch(x)}catch(e){rejected=true;log(name+' : rejeté — '+e.message)}check(rejected,name+' : modification acceptée')}});
+
+
+async function makeBundle(){
+ const identities=[];
+ for(const player of ['A','B']){const r=get('reg:'+player);if(r)identities.push({identity:{player:r.player,id:r.id,spki:r.spki},fingerprint:await fingerprint(r)})}
+ check(identities.length,'Créer une identité avant export');
+ const actions=records();const payload=JSON.stringify({format:'pingdiag-v4-bundle-1',identities,actions});
+ check(payload.length<2000000,'Paquet trop volumineux');
+ $('bundle').value=payload;
+ $('bundleResult').textContent='Export : '+actions.length+' actions\n'+identities.map(x=>x.identity.player+' : '+x.fingerprint).join('\n');
+ log('Paquet préparé : '+identities.length+' identités, '+actions.length+' actions');
+ return payload;
+}
+function selectBundle(){ $('bundle').focus();$('bundle').select(); }
+bind('bundleCopy',async()=>{const t=await makeBundle();try{await navigator.clipboard.writeText(t);$('bundleResult').textContent+='\nPaquet copié.'}catch{selectBundle();$('bundleResult').textContent+='\nCopie automatique indisponible : copier manuellement le texte sélectionné.'}});
+bind('bundleShare',async()=>{const t=await makeBundle();if(navigator.share){try{await navigator.share({text:t});return}catch(e){if(e.name==='AbortError')return}}selectBundle();$('bundleResult').textContent+='\nPartage indisponible : copier manuellement le texte.'});
+bind('bundleImport',async()=>{
+ const out=$('bundleResult');out.textContent='Vérification…';
+ try{
+ const t=$('bundle').value.trim();check(t.length>0&&t.length<2000000,'Paquet vide ou trop volumineux');
+ const b=JSON.parse(t);check(b.format==='pingdiag-v4-bundle-1'&&Array.isArray(b.identities)&&b.identities.length>=1&&b.identities.length<=2&&Array.isArray(b.actions)&&b.actions.length<=500,'Format de paquet invalide');
+ const seen=new Set(),pending=[];
+ for(const x of b.identities){
+ const r=x.identity;check(r&&['A','B'].includes(r.player)&&!seen.has(r.player)&&typeof r.id==='string'&&typeof r.spki==='string','Identité invalide ou dupliquée');seen.add(r.player);
+ const fp=await fingerprint(r);check(fp===x.fingerprint,'Empreinte du paquet incohérente');
+ await crypto.subtle.importKey('spki',un(r.spki),alg,false,['verify']);
+ const old=get('reg:'+r.player);
+ check(!old||await fingerprint(old)===fp,'Identité '+r.player+' différente de celle déjà enregistrée : aucun remplacement');
+ if(!old)pending.push({r:{player:r.player,id:r.id,spki:r.spki},fp});
+ }
+ for(const x of pending){check(confirm('Nouvelle identité '+x.r.player+'\n\n'+x.fp+'\n\nComparer avec l’empreinte sur la source. Confirmer uniquement si identique.'),'Import annulé : identité non confirmée')}
+ for(const x of pending){const old=get('reg:'+x.r.player);check(!old||await fingerprint(old)===x.fp,'Identité modifiée dans un autre contexte');if(!old)put('reg:'+x.r.player,x.r)}
+ let accepted=0,duplicates=0,rejected=0;const failures=[];
+ const ordered=[...b.actions.filter(r=>r?.action?.kind==='declare'),...b.actions.filter(r=>r?.action?.kind!=='declare')];
+ for(const r of ordered){try{const result=await receive(r);if(result==='doublon')duplicates++;else accepted++}catch(e){rejected++;failures.push(e.message)}}
+ const summary='Import : '+accepted+' nouvelles actions, '+duplicates+' doublons ignorés, '+rejected+' refusées ; '+pending.length+' nouvelles identités.';
+ out.textContent=summary+(failures.length?'\n'+failures.join('\n'):'');log(summary);
+ }catch(e){out.textContent='Import interrompu : '+e.message;throw e}
+});
 
 </script></html>

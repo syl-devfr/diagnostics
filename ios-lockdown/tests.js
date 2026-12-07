@@ -13,7 +13,7 @@ const alg={name:'ECDSA',namedCurve:'P-256'}, sigAlg={name:'ECDSA',hash:'SHA-256'
 const bytes=()=>crypto.getRandomValues(new Uint8Array(32));
 let pair;
 async function signVerify(p){const data=bytes(),sig=await crypto.subtle.sign(sigAlg,p.privateKey,data);if(!await crypto.subtle.verify(sigAlg,p.publicKey,sig,data))throw Error('Signature invalide');return 'signature vérifiée';}
-async function run(){ $('run').disabled=true;lines=[];report(new Date().toISOString());report($('mode').value+' | '+(matchMedia('(display-mode: standalone)').matches||navigator.standalone?'PWA':'Navigateur')+' | online='+navigator.onLine+' | secure='+isSecureContext);report(navigator.userAgent);
+async function run(){ $('run').disabled=true;report(new Date().toISOString());report($('mode').value+' | '+(matchMedia('(display-mode: standalone)').matches||navigator.standalone?'PWA':'Navigateur')+' | online='+navigator.onLine+' | secure='+isSecureContext);report(navigator.userAgent);
 try{
 for(const name of ['localStorage','sessionStorage'])await test(name,()=>{const s=window[name],old=s.getItem(marker);s.setItem(marker,'ok');if(s.getItem(marker)!=='ok')throw Error('Lecture incorrecte');return 'marqueur précédent='+old;});
 await test('Web Crypto ECDSA',async()=>{pair=await crypto.subtle.generateKey(alg,false,['sign','verify']);if(pair.privateKey.extractable)throw Error('Clé extractible');return await signVerify(pair)+' ; clé non extractible';});
@@ -29,6 +29,24 @@ await test('Storage estimate',async()=>JSON.stringify(await navigator.storage.es
 $('run').onclick=run;
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(lines.join('\n'));$('copy').textContent='Copié';}catch{const r=document.createRange();r.selectNodeContents($('report'));getSelection().removeAllRanges();getSelection().addRange(r);}};
 $('create').onclick=async()=>{try{const c=await navigator.credentials.create({publicKey:{challenge:bytes(),rp:{name:'Diagnostics test'},user:{id:bytes(),name:'diagnostics-test',displayName:'Diagnostics test'},pubKeyCredParams:[{type:'public-key',alg:-7}],authenticatorSelection:{residentKey:'required',userVerification:'required'},timeout:60000,attestation:'none'}});credentialId=c.rawId;report('WebAuthn création : OK ; online='+navigator.onLine);}catch(e){report('WebAuthn création : '+error(e));}};
-$('assert').onclick=async()=>{try{const c=await navigator.credentials.get({publicKey:{challenge:bytes(),allowCredentials:credentialId?[{type:'public-key',id:credentialId}]:[],userVerification:'required',timeout:60000}});report('WebAuthn assertion : '+(c.response.signature.byteLength>0?'signature reçue (non vérifiée)':'vide')+' ; online='+navigator.onLine);}catch(e){report('WebAuthn assertion : '+error(e));}};
+let lastAssertion=null, assertionRunning=false, firstCredential=null, counter=0;
+$('assert').onclick=async()=>{
+ if(assertionRunning)return;
+ assertionRunning=true;$('assert').disabled=true;$('note').disabled=true;$('observed').value='';
+ const uv=$('uv').value, id=++counter, start=performance.now(), challenge=bytes();
+ lastAssertion=id;
+ try{
+  const c=await navigator.credentials.get({publicKey:{challenge,allowCredentials:credentialId?[{type:'public-key',id:credentialId}]:[],userVerification:uv,timeout:60000}});
+  const a=new Uint8Array(c.response.authenticatorData);
+  if(a.length<37)throw Error('authenticatorData trop court');
+  const current=new Uint8Array(c.rawId);
+  const same=firstCredential===null?'première assertion':String(current.length===firstCredential.length&&current.every((v,i)=>v===firstCredential[i]));
+  if(!firstCredential)firstCredential=current;
+  credentialId=c.rawId;
+  report(new Date().toISOString()+' | WebAuthn #'+id+' | '+$('mode').value+' | mode='+uv+' | UP='+!!(a[32]&1)+' | UV='+!!(a[32]&4)+' | même credential='+same+' | signature reçue (non vérifiée) | online='+navigator.onLine+' | durée='+Math.round(performance.now()-start)+'ms');
+ }catch(e){report(new Date().toISOString()+' | WebAuthn #'+id+' | mode='+uv+' | '+error(e)+' | online='+navigator.onLine);}
+ finally{assertionRunning=false;$('assert').disabled=false;$('note').disabled=false;}
+};
+$('note').onclick=()=>{if(lastAssertion===null||!$('observed').value)return;report('WebAuthn #'+lastAssertion+' | observation utilisateur : '+$('observed').value);$('observed').value='';};
 $('camera').onclick=async()=>{try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});s.getTracks().forEach(t=>t.stop());report('Caméra : accès OK (pas de capture)');}catch(e){report('Caméra : '+error(e));}};
 $('clean').onclick=async()=>{if(!confirm('Supprimer uniquement les données de test locales ? Les passkeys se suppriment manuellement.'))return;for(const n of ['localStorage','sessionStorage'])await test('Nettoyage '+n,()=>{window[n].removeItem(marker);return 'fait';});await test('Nettoyage IndexedDB',async()=>{await req(indexedDB.deleteDatabase(dbName));return 'fait';});await test('Nettoyage cache',async()=>String(await caches.delete(cacheName)));await test('Nettoyage OPFS',async()=>{await (await navigator.storage.getDirectory()).removeEntry(marker);return 'fait';});credentialId=undefined;};

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#16304a">
+<link rel="manifest" href="manifest.json"><link rel="icon" href="icon.svg"><title>Diagnostics V5 — Push déclaratif</title>
+<style>
+*{box-sizing:border-box}body{font:16px/1.5 system-ui,sans-serif;max-width:760px;margin:auto;padding:20px 16px 48px;color-scheme:light dark}h1{font-size:1.55rem;line-height:1.2}h2{font-size:1.15rem;margin:0 0 12px}section{border:1px solid #8888;border-radius:12px;padding:15px;margin:16px 0}label{display:block;margin:10px 0}input,select,textarea,button{font:inherit;color:inherit}input,textarea,select{width:100%;padding:10px;border:1px solid #888;border-radius:8px;background:transparent}button{padding:10px 14px;min-height:44px;border:1px solid #888;border-radius:8px;background:transparent;margin:4px 4px 4px 0;cursor:pointer}button:disabled{opacity:.5}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;min-height:80px}small,.hint{opacity:.8}textarea{min-height:100px;overflow-wrap:anywhere}#result{font-weight:600}a{color:inherit}summary{cursor:pointer}p{margin:8px 0}
+</style></head><body>
+<h1>V5 — Declarative Web Push</h1><p>Diagnostic iPhone : aucune inscription de Service Worker, aucun appel à Ping-Out. Les rapports restent locaux. Pour recevoir une notification iOS, installer cette page sur l'écran d'accueil.</p>
+<section><h2>1. Contexte et capacités</h2><label>Mode déclaré (non détecté automatiquement)<select id="mode"><option value="non déclaré">Choisir</option><option>Lockdown désactivé</option><option>Lockdown activé</option></select></label>
+<button id="detect">Détecter les API</button><button id="inspect">Lire l'état push</button><pre id="caps"></pre><p class="hint">Ne pas désactiver Lockdown pour une application individuelle : cela fausserait le test. Comparer les modes avec la même PWA V5, installée séparément de V1–V4.</p></section>
+<section><h2>2. Autorisation</h2><p>Tester d'abord la détection. La demande système est déclenchée uniquement par un bouton.</p><button id="permission">Demander Notification.requestPermission()</button><p class="hint">Un refus, une absence d'API ou un timeout ne signifie pas la même chose. L'abonnement déclaratif peut demander lui-même l'autorisation.</p></section>
+<section><h2>3. Abonnement sans Service Worker</h2><label>Clé publique VAPID du PC (base64url)<input id="publicKey" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="B…"></label>
+<button id="subscribe">S'abonner via window.pushManager</button><button id="existing">Lire l'abonnement</button><button id="unsubscribe">Désabonner V5</button><p id="result" role="status"></p>
+<details id="private"><summary>Export privé pour le PC émetteur</summary><p>Ne pas envoyer ce JSON dans ChatGPT, GitHub ou le rapport. Il contient l'URL de réception et les clés de l'abonnement. Copier seulement vers ton PC pour l'essai.</p><textarea id="subscription" readonly spellcheck="false" placeholder="Aucun abonnement exporté"></textarea><button id="copySub">Copier le JSON privé</button><button id="shareSub">Partager le JSON privé</button><button id="hideSub">Effacer l'export affiché</button></details>
+<p class="hint">Le programme émetteur local est fourni dans le dépôt. La clé VAPID privée ne doit jamais être saisie ici.</p></section>
+<section><h2>4. Réception réelle</h2><p>Depuis le PC, envoyer un message avec un identifiant unique. Tester successivement : application en arrière-plan, application fermée, écran verrouillé. Noter le résultat même si rien n'arrive.</p>
+<label>Situation<select id="situation"><option>Premier plan</option><option>Arrière-plan</option><option>Application fermée</option><option>Écran verrouillé</option></select></label><label>Identifiant de test affiché sur le PC<input id="testId" maxlength="80" autocomplete="off" placeholder="Identifiant facultatif"></label><button id="yes">Notification reçue</button><button id="no">Non reçue / délai dépassé</button><p class="hint">Un clic sur la notification ouvrant une URL avec un identifiant sera journalisé séparément. Cela ne prouve pas à lui seul que l'affichage a eu lieu.</p></section>
+<section><h2>5. Rapport sans données sensibles</h2><p>Le journal se conserve si localStorage est disponible. L'endpoint, les clés d'abonnement et la clé VAPID ne sont jamais inclus.</p><button id="copyReport">Copier le rapport</button><button id="shareReport">Partager le rapport</button><button id="clear">Effacer le journal V5</button><pre id="log"></pre></section>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), PREFIX='pingdiag-v5:', LOG=PREFIX+'log', MODE=PREFIX+'mode', KEY=PREFIX+'public';
+let lines=[], busy=false;
+function localGet(k){try{return localStorage.getItem(k)}catch{return null}}
+function localSet(k,v){try{localStorage.setItem(k,v);return true}catch{return false}}
+try{const v=JSON.parse(localGet(LOG)||'[]');if(Array.isArray(v))lines=v.filter(x=>typeof x==='string').slice(-200)}catch{}
+$('mode').value=localGet(MODE)||'non déclaré';$('publicKey').value=localGet(KEY)||'';
+function log(s){lines.push(new Date().toISOString()+' | '+$('mode').value+' | '+s);lines=lines.slice(-200);localSet(LOG,JSON.stringify(lines));$('log').textContent=lines.join('\n')}
+function safeError(e){return String(e?.name||'Error').replace(/[^A-Za-z0-9_-]/g,'').slice(0,60)}
+function standalone(){return navigator.standalone===true||matchMedia('(display-mode: standalone)').matches}
+function pm(){try{return window.pushManager||null}catch{return null}}
+function capability(){
+ const manager=pm(), notification=window.Notification;
+ const data={installed:standalone(),secure:isSecureContext,online:navigator.onLine,indexedDB:typeof indexedDB,serviceWorker:typeof navigator.serviceWorker,windowPushManager:typeof window.pushManager,PushManager:typeof window.PushManager,Notification:typeof notification,requestPermission:typeof notification?.requestPermission,permission:notification?.permission??'indisponible',subscribe:typeof manager?.subscribe,getSubscription:typeof manager?.getSubscription,permissionState:typeof manager?.permissionState,userAgent:navigator.userAgent};
+ $('caps').textContent=JSON.stringify(data,null,2);log('CAPACITES '+JSON.stringify(data));return data
+}
+function vapid(){const s=$('publicKey').value.trim();if(!/^[A-Za-z0-9_-]{87}$/.test(s))throw new Error('InvalidVapidKey');const bytes=Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'='),c=>c.charCodeAt(0));if(bytes.length!==65||bytes[0]!==4)throw new Error('InvalidVapidKey');localSet(KEY,s);return bytes}
+function exportSub(sub){if(!sub){$('subscription').value='';return}const data=sub.toJSON();$('subscription').value=JSON.stringify(data);let host='inconnu';try{const h=new URL(data.endpoint).hostname;host=h==='push.apple.com'||h.endsWith('.push.apple.com')?'Apple':'autre fournisseur'}catch{}log('ABONNEMENT présent fournisseur='+host+' p256dh='+Boolean(data.keys?.p256dh)+' auth='+Boolean(data.keys?.auth)+' expiration='+ (sub.expirationTime===null?'null':typeof sub.expirationTime));}
+function status(s){$('result').textContent=s;log(s)}
+async function action(name,work){
+ if(busy)return;busy=true;for(const id of ['subscribe','existing','unsubscribe','permission','inspect'])$(id).disabled=true;
+ let timer;try{
+ const started=Date.now();const task=work();let timedOut=false;
+ timer=setTimeout(()=>{timedOut=true;status(name+' : toujours en attente après 20 s ; résultat indéterminé. Ne pas relancer en parallèle.')},20000);
+ await task;log(name+' : fin après '+(Date.now()-started)+' ms'+(timedOut?' (après avertissement)':''));
+ }catch(e){status(name+' : erreur '+safeError(e))}finally{clearTimeout(timer);busy=false;for(const id of ['subscribe','existing','unsubscribe','permission','inspect'])$(id).disabled=false}
+}
+function manager(){const m=pm();if(!m){status('window.pushManager absent — aucun abonnement déclaratif possible par cette API');return null}return m}
+$('mode').onchange=()=>{localSet(MODE,$('mode').value);capability()};
+$('detect').onclick=capability;
+$('inspect').onclick=()=>action('ETAT',async()=>{const m=manager();if(!m)return;if(typeof m.permissionState==='function'){try{const options={userVisibleOnly:true};if($('publicKey').value.trim())options.applicationServerKey=vapid();log('permissionState='+await m.permissionState(options))}catch(e){log('permissionState erreur '+safeError(e))}}if(typeof m.getSubscription==='function'){const sub=await m.getSubscription();if(sub)exportSub(sub);else status('Aucun abonnement existant')}});
+$('permission').onclick=()=>action('PERMISSION',async()=>{if(typeof window.Notification?.requestPermission!=='function'){status('Notification.requestPermission indisponible');return}const permission=await Notification.requestPermission();status('Notification.permission='+permission);capability()});
+$('subscribe').onclick=()=>action('SUBSCRIBE',async()=>{const m=manager();if(!m)return;let bytes;try{bytes=vapid()}catch{status('Clé publique VAPID manquante ou invalide');return}if(typeof m.subscribe!=='function'){status('subscribe indisponible');return}
+ // Appel immédiatement depuis le geste utilisateur, sans await préalable.
+ const sub=await m.subscribe({userVisibleOnly:true,applicationServerKey:bytes});if(!sub){status('Aucun abonnement renvoyé');return}exportSub(sub);status('Abonnement déclaratif obtenu');$('private').open=true});
+$('existing').onclick=()=>action('GET',async()=>{const m=manager();if(!m)return;const sub=await m.getSubscription();exportSub(sub);status(sub?'Abonnement existant retrouvé':'Aucun abonnement existant');if(sub)$('private').open=true});
+$('unsubscribe').onclick=()=>{if(!confirm('Supprimer uniquement l’abonnement de cette PWA V5 ? Vérifier que V5 est bien installée séparément.'))return;action('UNSUBSCRIBE',async()=>{const m=manager();if(!m)return;const sub=await m.getSubscription();if(!sub){status('Aucun abonnement à supprimer');return}status('Désabonnement='+await sub.unsubscribe());$('subscription').value=''})};
+function report(){return 'Diagnostics V5 — Push déclaratif\n'+lines.join('\n')}
+async function copy(value,area){if(!value)return;try{await navigator.clipboard.writeText(value);status('Copie effectuée')}catch{if(area){area.focus();area.select()}else{const t=document.createElement('textarea');t.value=value;document.body.append(t);t.select();try{document.execCommand('copy')}finally{t.remove()}}}}
+async function share(value){if(!value)return;if(!navigator.share){status('Partage indisponible ; utiliser Copier');return}try{await navigator.share({text:value})}catch(e){log('Partage '+safeError(e))}}
+$('copySub').onclick=()=>copy($('subscription').value,$('subscription'));
+$('shareSub').onclick=()=>share($('subscription').value);
+$('hideSub').onclick=()=>{$('subscription').value='';$('private').open=false};
+$('copyReport').onclick=()=>copy(report());$('shareReport').onclick=()=>share(report());
+$('clear').onclick=()=>{if(confirm('Effacer seulement le journal V5 ?')){lines=[];localSet(LOG,'[]');capability()}};
+function observed(yes){const id=$('testId').value.trim();if(id&&!/^[A-Za-z0-9_-]{1,80}$/.test(id)){status('Identifiant de test invalide');return}log('OBSERVATION '+$('situation').value+' : '+(yes?'reçue':'non reçue / délai dépassé')+' id='+ (id||'non indiqué'))}
+$('yes').onclick=()=>observed(true);$('no').onclick=()=>observed(false);
+document.addEventListener('visibilitychange',()=>log('VISIBILITE '+document.visibilityState));window.addEventListener('online',()=>log('RESEAU online'));window.addEventListener('offline',()=>log('RESEAU offline'));
+const id=new URL(location.href).searchParams.get('push-test');if(id&&/^[A-Za-z0-9_-]{1,80}$/.test(id)){log('OUVERTURE URL NOTIFICATION id='+id);history.replaceState(null,'',location.pathname)}
+capability();
+</script></body></html>

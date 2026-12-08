@@ -1,0 +1,8 @@
+{
+  "name": "pingdiag-v5-sender",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "web-push": "^3.6.7"
+  }
+}

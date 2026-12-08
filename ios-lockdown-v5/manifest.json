@@ -1,0 +1,17 @@
+{
+  "id": "./",
+  "name": "Diagnostics V5 Push",
+  "short_name": "Diag V5 Push",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#16304a",
+  "theme_color": "#16304a",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
